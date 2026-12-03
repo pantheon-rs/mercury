@@ -1,39 +1,43 @@
-//! Differentiable math substrate for `pantheon-rs`.
+//! Mercury: write a model once, run it as native `f64` arithmetic for
+//! simulation, and trace it into a CasADi graph for derivatives, code
+//! generation and optimization.
 //!
-//! Every Mercury primitive is plain-`f64` Rust with a validated,
-//! Mercury-owned derivative rule (decision 0003). Enzyme differentiates
-//! user kernels; Mercury owns the rules at the joints.
+//! This is the Rust counterpart of Metis. Model code is generic over
+//! [`Scalar`]; `f64` never touches CasADi, while [`Sym`] records CasADi SX
+//! nodes inside [`Function::trace`]. A [`Function`] evaluates through
+//! CasADi's virtual machine or, after [`Function::compile`], as native code.
 //!
-//! - [`core`]: POD-transparent types. Fixed-size (`SVector`, `SMatrix`) are
-//!   kernel-safe; dynamic (`Vector`, `Matrix`) host data outside kernels.
-//! - [`geometry`]: `Quaternion` and rotations (analytic derivatives).
-//! - [`linalg`]: kernel-safe fixed solves (`solve_fixed_unchecked`,
-//!   `solve_spd_fixed_unchecked`) and host-side factorizations (LU, LLT,
-//!   LDLT, QR) behind one [`linalg::Factorization`] adjoint rule
-//!   (`solve_vjp`/`solve_jvp`), plus a dedicated least-squares rule
-//!   (`lstsq_vjp`/`lstsq_jvp`) — never differentiate the factorization.
-//! - [`validation`]: finite-difference oracles for the three-legged test law.
-#![feature(autodiff)]
-#![forbid(unsafe_code)]
+//! ```
+//! use mercury::{Function, Scalar};
+//!
+//! fn drop_height<T: Scalar>(h0: T, t: T) -> T {
+//!     h0 - t * t * (9.806_65 / 2.0)
+//! }
+//!
+//! let f = Function::trace("drop", &[("h0", 1), ("t", 1)], &["h"], |x| {
+//!     vec![vec![drop_height(x[0][0], x[1][0])]]
+//! })?;
+//! let dh_dt = f.jacobian(0, 1)?.eval(&[&[100.0], &[2.0]])?;
+//! assert!((dh_dt[0][0] + 9.806_65 * 2.0).abs() < 1e-12);
+//! assert_eq!(drop_height(100.0, 2.0), f.eval(&[&[100.0], &[2.0]])?[0][0]);
+//! # Ok::<(), mercury::Error>(())
+//! ```
 
-mod objective;
+mod compiled;
+mod error;
+mod function;
+mod logic;
+mod matrix;
+mod scalar;
+mod sym;
 
-pub use objective::ValueGradient;
+pub use compiled::CompiledFunction;
+pub use error::{Error, Result};
+pub use function::Function;
+pub use logic::{and, clamp, eq, ge, gt, if_else, le, lt, ne, not, or};
+pub use matrix::Matrix;
+pub use scalar::Scalar;
+pub use sym::Sym;
 
-pub mod core;
-
-pub use crate::core::{Matrix, Perm, SMatrix, SVector, Vector};
-
-pub mod geometry;
-
-pub use crate::geometry::Quaternion;
-
-pub mod linalg;
-
-pub use crate::linalg::{
-    Factorization, LdltFactors, LinalgError, LltFactors, LuFactors, QrFactors, SolveGradients,
-    ldlt_factor, llt_factor, lstsq_jvp, lstsq_vjp, lu_factor, qr_factor, solve, solve_fixed,
-    solve_fixed_unchecked, solve_jvp, solve_spd_fixed_unchecked, solve_vjp,
-};
-
-pub mod validation;
+/// CasADi's Rust bindings, for capabilities Mercury does not wrap yet.
+pub use casadi;

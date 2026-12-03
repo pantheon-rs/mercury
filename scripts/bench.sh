@@ -11,4 +11,4 @@ if [ ! -d benches ] || ! find benches -name '*.rs' -print -quit | grep -q .; the
     exit 0
 fi
 
-cargo bench --all-features "$@"
+cargo bench "$@"

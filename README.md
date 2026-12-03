@@ -1,87 +1,56 @@
 # Mercury
 
-[![Documentation](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://pantheon-rs.github.io/mercury/) [![CI](https://github.com/pantheon-rs/mercury/actions/workflows/ci.yml/badge.svg)](https://github.com/pantheon-rs/mercury/actions/workflows/ci.yml) [![Format](https://github.com/pantheon-rs/mercury/actions/workflows/format.yml/badge.svg)](https://github.com/pantheon-rs/mercury/actions/workflows/format.yml) [![Docs](https://github.com/pantheon-rs/mercury/actions/workflows/docs.yml/badge.svg)](https://github.com/pantheon-rs/mercury/actions/workflows/docs.yml) [![Security](https://github.com/pantheon-rs/mercury/actions/workflows/security.yml/badge.svg)](https://github.com/pantheon-rs/mercury/actions/workflows/security.yml) [![codecov](https://codecov.io/github/pantheon-rs/mercury/graph/badge.svg?token=GI55YCT3P5)](https://codecov.io/github/pantheon-rs/mercury)
+[![CI](https://github.com/pantheon-rs/mercury/actions/workflows/ci.yml/badge.svg)](https://github.com/pantheon-rs/mercury/actions/workflows/ci.yml) [![Format](https://github.com/pantheon-rs/mercury/actions/workflows/format.yml/badge.svg)](https://github.com/pantheon-rs/mercury/actions/workflows/format.yml) [![Security](https://github.com/pantheon-rs/mercury/actions/workflows/security.yml/badge.svg)](https://github.com/pantheon-rs/mercury/actions/workflows/security.yml)
 
-`mercury` is the differentiable math substrate for `pantheon-rs`.
-
-The Phase 1 direction is an Enzyme-first autodiff crate for plain `f64` model
-code. This is the Metis idea reduced to the part that matters first: model code
-is written once as ordinary numeric Rust, and Mercury owns the derivative entry
-points, shadow-buffer plumbing, and validation surface.
-
-Phase 1 owns:
-
-- plain `f64` model-kernel conventions
-- Enzyme-backed dense derivative evaluators
-- finite-difference and analytic derivative checks
-- a conservative AD-safe kernel subset
-- room for sparse derivative callbacks later
-
-It does not start with a generic scalar trait, a symbolic graph engine, a solver
-stack, or a full linear algebra facade. Sparsity, graph coloring, and
-optimization-facing callbacks are designed when real problem scale demands
-them, without changing ordinary model code into a symbolic DSL.
-
-Phase 2 adds the owned core types and the first owned derivative rule:
-kernel-safe `SVector`/`SMatrix`/`Quaternion` (proven against Enzyme per
-type), host-side `Vector`/`Matrix`, and linear solve where small systems
-differentiate through `solve_fixed_unchecked` (the kernel-safe infallible
-variant; `solve_fixed` is the `Result`-returning host wrapper) while
-problem-scale systems use the LU primitive with the adjoint rule. See
-`docs/decisions/0003-differentiable-primitives-identity.md`.
-
-## Source Layout
-
-```text
-src/
-  lib.rs
-  objective.rs     # scalar_objective! macro (Enzyme reverse entry points)
-  validation.rs    # finite-difference oracles
-  core/            # SVector, SMatrix (kernel-safe) + Vector, Matrix (host-side)
-  geometry/        # Quaternion
-  linalg/          # solve_fixed, LU solve + adjoint rule (solve_vjp/solve_jvp)
-tests/             # one suite per module, three-legged test law
-examples/
-  solve_gradient.rs  # one gradient, three ways (fd / enzyme / adjoint)
-```
-
-The root crate is the Enzyme-backed Mercury library. `src/objective.rs` contains
-the initial scalar-objective API, and `tests/objective.rs` proves that API
-against Enzyme, finite differences, and analytic gradients.
-
-The first user-facing API is:
+Write a model once. Run it as native `f64` for simulation, or trace it into a
+[CasADi](https://web.casadi.org) graph for exact derivatives, generated C and
+optimization. Mercury is the Rust counterpart of
+[Metis](https://github.com/tanged123/metis), built on CasADi's official Rust
+bindings.
 
 ```rust
-mercury::scalar_objective! {
-    pub mod rosenbrock(x) {
-        let mut acc = 0.0;
-        for i in 0..x.len() - 1 {
-            let a = x[i + 1] - x[i] * x[i];
-            let b = 1.0 - x[i];
-            acc += 100.0 * a * a + b * b;
-        }
-        acc
+use mercury::{Function, Scalar};
+
+fn flight<T: Scalar>(h: T, v: T, mass: T, thrust: T) -> [T; 2] {
+    let (mut h, mut v) = (h, v);
+    for _ in 0..100 {
+        let a = (thrust - v * v.abs() * 0.05) / mass - 9.806_65;
+        h = h + v * 0.01;
+        v = v + a * 0.01;
     }
+    [h, v]
 }
 
-let result = rosenbrock::value_and_gradient(&[0.5; 6]);
+// Simulate: plain f64.
+let state = flight(100.0, 0.0, 2.0, 30.0);
+
+// Trace once, then differentiate and compile.
+let model = Function::trace("flight", &[("x", 4)], &["state"], |x| {
+    vec![flight(x[0][0], x[0][1], x[0][2], x[0][3]).to_vec()]
+})?;
+let mut jacobian = model.jacobian(0, 0)?.compile()?;
+let j = jacobian.eval(&[&[100.0, 0.0, 2.0, 30.0]])?;
 ```
 
-## Development
-
-```text
-nix develop
-./scripts/build.sh
-./scripts/test.sh
-./scripts/ci.sh
-```
+See [`examples/`](examples/) for runnable programs.
 
 ## Documentation
 
-- [Architecture](docs/architecture.md)
-- [Phase 1 Enzyme-backed `f64` decision](docs/decisions/0002-phase-1-enzyme-f64-core.md)
-- [Phase 1 gradient validation implementation plan](docs/implementation-plans/phase-1-gradient-validation.md)
-- [Phase 2 differentiable primitives identity decision](docs/decisions/0003-differentiable-primitives-identity.md)
-- [Phase 2 core types + linalg implementation plan](docs/implementation-plans/phase-2-core-types-and-linalg.md)
-- [Proposed next slice: differentiable function contract](docs/implementation-plans/2026-07-10-differentiable-function-contract.md)
-- [Decisions](docs/decisions/)
+- [Architecture](docs/architecture.md): the write-once contract, tracing,
+  evaluation paths, errors
+
+## Development
+
+Everything runs in the pinned Nix shell. It provides stable Rust, a C
+compiler and the CasADi libraries.
+
+```bash
+nix develop                 # or ./scripts/dev.sh
+./scripts/test.sh           # tests and doctests
+./scripts/ci.sh             # format, clippy, tests, docs, cargo-deny
+./scripts/bench.sh          # evaluation-path timings
+cargo run --release --example flight
+nix flake check             # sandboxed CI
+```
+
+Licensed MIT. CasADi is LGPL-3.0-or-later and is loaded dynamically.

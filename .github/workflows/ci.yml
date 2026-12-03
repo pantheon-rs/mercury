@@ -12,7 +12,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@v17
       # Flake checks cover: formatting, clippy (-D warnings), tests, docs,
       # package build, and building + running the examples — all on the
-      # pinned nightly+Enzyme toolchain (nix/rust-toolchain.nix).
+      # pinned stable toolchain and CasADi libraries (nix/casadi.nix).
       - name: Flake checks
         run: nix flake check --print-build-logs
 
