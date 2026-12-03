@@ -7,6 +7,7 @@
 //! `name_work` reports. Mercury owns all of those buffers.
 #![allow(unsafe_code)]
 
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -78,7 +79,7 @@ impl CompiledFunction {
         std::fs::write(&c_file, source).map_err(|e| compile_err(&c_file, &e))?;
         let compiler = std::env::var("CC").unwrap_or_else(|_| "cc".to_owned());
         let output = Command::new(&compiler)
-            .args(["-O3", "-fPIC", "-shared", "-o"])
+            .args(["-O3", "-ffp-contract=off", "-fPIC", "-shared", "-o"])
             .arg(&so_file)
             .arg(&c_file)
             .arg("-lm")
@@ -246,7 +247,9 @@ fn compile_err(path: &Path, e: &dyn std::fmt::Display) -> Error {
 }
 
 /// A private temporary directory, removed when dropped. The loaded library
-/// stays mapped after its file is deleted.
+/// stays mapped after its file is deleted. Created exclusively with mode
+/// 0700, so a directory another user placed at the same path is an error
+/// rather than a place to swap in their own library.
 struct BuildDir(PathBuf);
 
 impl BuildDir {
@@ -257,7 +260,10 @@ impl BuildDir {
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::Relaxed)
         ));
-        std::fs::create_dir_all(&path).map_err(|e| compile_err(&path, &e))?;
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&path)
+            .map_err(|e| compile_err(&path, &e))?;
         Ok(Self(path))
     }
 
