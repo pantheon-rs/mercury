@@ -2,8 +2,10 @@
 
 Mercury lets model code be written once and used two ways: as native `f64`
 arithmetic for simulation, and as a CasADi graph for derivatives, code
-generation and optimization. The decision and its rationale are in
-[0004](decisions/0004-mercury-mirrors-metis-on-casadi.md).
+generation and optimization. It is the Rust counterpart of Metis, built on
+CasADi's official Rust bindings: CasADi owns differentiation, sparsity, code
+generation, integrators and solvers; Mercury owns the write-once contract and
+the evaluation paths.
 
 ## The write-once contract
 
@@ -89,3 +91,31 @@ misusing a `Sym`, or indexing out of range.
   `nix/casadi.nix` through `CASADI_DIR`. Mercury re-exports `casadi` as an
   escape hatch.
 - `libloading`: loads compiled functions.
+
+## Design rules
+
+These rules come from problems found in Metis. They hold for every new
+module.
+
+| Rule | Metis problem it prevents |
+| --- | --- |
+| Trace SX scalars. Use MX only where CasADi needs it (composing functions, Opti), and never build it element by element. | `Eigen::Matrix<casadi::MX>` produced scalarized MX graphs. MX's VM is about 5× slower than SX on the flight model. |
+| `Sym` is `Copy`. | Reference-counted symbolic types forced `.clone()` throughout generic code. |
+| One generic implementation per algorithm, tested native-versus-traced. | Numeric and symbolic `interpn` disagreed on the fill value. |
+| Unsupported requests are errors. | N-D nearest interpolation silently computed linear. |
+| Convert in bulk at the boundary. Hot paths use the compiled ABI. | Per-element conversion dominated `Function` evaluation. |
+| Compilation is an explicit setup step. | There was no JIT policy, so everything ran on the VM. |
+| The `f64` lane never calls CasADi unless the model explicitly calls a `Function`. | Numeric table lookups crossed into CasADi. |
+
+## Rejected alternatives
+
+- **Enzyme on nightly Rust, with Mercury owning every derivative rule.**
+  Rejected because it re-implements what CasADi already provides (AD,
+  sparsity, codegen, solvers) on a pinned nightly toolchain that is fragile
+  to maintain.
+- **MX as the traced type.** Rejected because it is slower to evaluate, and
+  CasADi recommends SX for scalar-heavy model code.
+- **Numeric evaluation through `DM`.** Rejected because every operation
+  crosses the FFI boundary; native `f64` is the numeric lane.
+
+Timings for each evaluation path come from `scripts/bench.sh`.

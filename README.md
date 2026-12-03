@@ -38,8 +38,6 @@ See [`examples/`](examples/) for runnable programs.
 
 - [Architecture](docs/architecture.md): the write-once contract, tracing,
   evaluation paths, errors
-- [Decision 0004](docs/decisions/0004-mercury-mirrors-metis-on-casadi.md):
-  why CasADi, how Mercury differs from Metis, measurements, roadmap
 
 ## Development
 

@@ -23,10 +23,10 @@
   measurements of the affected path.
 - Keep [README.md](README.md) a short splash page: purpose, one quick example,
   badges, source/doc links, and essential developer commands. Aim for roughly
-  70 lines or fewer. Put design and contracts in `docs/architecture.md`, and
-  decisions, evidence and roadmap in `docs/decisions/`. Update the relevant
-  section instead of appending feature inventories, roadmaps, or session
-  narratives to the README.
+  70 lines or fewer. Put design, contracts and rules in `docs/architecture.md`;
+  keep rationale and evidence for a change in its commit message and PR, not
+  in repo docs. Update the relevant section instead of appending feature
+  inventories, roadmaps, or session narratives.
 - Communicate outcomes concisely: what changed, why, what was tested, and material
   limitations. Keep logs quiet and secrets out of files and output. Do not stage
   broadly, reset others' work, publish, or message others without authorization.
