@@ -1,6 +1,5 @@
 {
   self,
-  pkgs,
   craneLib,
   formatter,
   commonArgs,
@@ -21,33 +20,27 @@ in
   clippy = craneLib.cargoClippy (
     withArtifacts
     // {
-      cargoClippyExtraArgs = "--all-targets --all-features -- -D warnings";
-    }
-  );
-
-  tests = craneLib.cargoTest (
-    withArtifacts
-    // {
-      cargoExtraArgs = "--all-features";
+      cargoClippyExtraArgs = "--all-targets -- -D warnings";
     }
   );
 
   docs = craneLib.cargoDoc (
     withArtifacts
     // {
-      cargoDocExtraArgs = "--no-deps --all-features";
+      cargoDocExtraArgs = "--no-deps";
     }
   );
 
-  # Build every example and run the Phase 2 demo end-to-end (metis parity:
-  # examples are part of CI, not decoration).
+  # Examples are part of CI: build all of them and run each one.
   examples = craneLib.mkCargoDerivation (
     withArtifacts
     // {
       pnameSuffix = "-examples";
       buildPhaseCargoCommand = ''
         cargo build --release --locked --examples
-        cargo run --release --locked --example solve_gradient
+        for example in examples/*.rs; do
+          cargo run --release --locked --example "$(basename "$example" .rs)"
+        done
       '';
       doCheck = false;
     }

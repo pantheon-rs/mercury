@@ -1,23 +1,21 @@
 {
   pkgs,
   craneLib,
+  casadi,
   src,
 }:
 
 let
   cargoToml = builtins.fromTOML (builtins.readFile ../Cargo.toml);
 
-  filteredSrc = craneLib.cleanCargoSource src;
-
   commonArgs = {
     pname = cargoToml.package.name;
     version = cargoToml.package.version;
-    src = filteredSrc;
+    src = craneLib.cleanCargoSource src;
     strictDeps = true;
-    # Enzyme's derivative pass: mandatory for compiling #[autodiff_reverse]
-    # code. Fat LTO comes from Cargo.toml's release profile; crane builds
-    # release by default.
-    RUSTFLAGS = "-Zautodiff=Enable";
+    CASADI_DIR = "${casadi}";
+    # Function::compile runs the C compiler during tests and examples.
+    nativeBuildInputs = [ pkgs.stdenv.cc ];
   };
 
   cargoArtifacts = craneLib.buildDepsOnly commonArgs;
@@ -27,7 +25,6 @@ let
     // {
       inherit cargoArtifacts;
       doCheck = true;
-      cargoExtraArgs = "--all-features";
     }
   );
 in

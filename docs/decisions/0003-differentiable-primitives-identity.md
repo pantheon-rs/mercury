@@ -1,6 +1,6 @@
 # 0003: Differentiable Primitives Identity
 
-Status: accepted
+Status: superseded by [0004](0004-mercury-mirrors-metis-on-casadi.md)
 Date: 2026-07-02
 
 ## Decision

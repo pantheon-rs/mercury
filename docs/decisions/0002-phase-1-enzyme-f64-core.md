@@ -1,6 +1,6 @@
 # 0002: Phase 1 Enzyme-Backed `f64` Core
 
-Status: accepted  
+Status: superseded by [0004](0004-mercury-mirrors-metis-on-casadi.md)  
 Date: 2026-06-30
 
 ## Decision

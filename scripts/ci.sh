@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/_common.sh"
-enter_enzyme_nix_if_needed "$@"
+enter_nix_if_needed "$@"
 cd_project_root
 ensure_logs_dir
 
@@ -17,9 +17,7 @@ LOG_FILE="logs/ci_${TIMESTAMP}.log"
 
     ./scripts/format.sh --check
 
-    # clippy runs on the shared rust-with-enzyme toolchain (the cargo-clippy
-    # realpath + appended-sysroot fix lives in nix/rust-toolchain.nix).
-    cargo clippy --release --all-targets --all-features -- -D warnings
+    cargo clippy --release --all-targets -- -D warnings
 
     ./scripts/test.sh
     ./scripts/docs.sh
